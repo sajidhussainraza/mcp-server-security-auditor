@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mcp-server-security-auditor"
+version = "1.0.0"
+description = "Audit an MCP server definition for security risks before an AI agent connects to it."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "Sajid Hussain Raza" }]
+dependencies = []
+
+[project.scripts]
+mcp-server-security-auditor = "mcp_server_auditor:main"
+
+[project.urls]
+Homepage = "https://github.com/sajidhussainraza/mcp-server-security-auditor"
+
+[tool.setuptools]
+py-modules = ["mcp_server_auditor"]

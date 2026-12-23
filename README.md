@@ -1,5 +1,7 @@
 # MCP Server Security Auditor
 
+> Safe use: scan only systems you own or have permission to test.
+
 ![Actual terminal run: risky server 100/100 BLOCK, safe server 15/100 OK](assets/demo.png)
 
 A dependency-free Python CLI that audits a Model Context Protocol
