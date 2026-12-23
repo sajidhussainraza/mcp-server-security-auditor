@@ -1,5 +1,7 @@
 # MCP Server Security Auditor
 
+![Actual terminal run: risky server 100/100 BLOCK, safe server 15/100 OK](assets/demo.png)
+
 A dependency-free Python CLI that audits a Model Context Protocol
 (MCP) server definition for security risks before an AI agent is
 allowed to connect to it. It reads a JSON description of one server
@@ -42,6 +44,20 @@ Weights: critical 25, high 15, medium 8, low 3, capped at 100.
 Verdict: BLOCK at 60 or above (or any critical finding), REVIEW
 at 25 or above, otherwise OK. Every finding carries a remediation
 note; run `--list-rules` to see all ten with their advice.
+
+## Framework mapping
+
+| Framework | Entry | Rules |
+| --- | --- | --- |
+| OWASP LLM Top 10 (2025) | LLM06 Excessive Agency | R01 shell execution, R02 destructive without confirmation, R03 unscoped file write, R04 network egress, R09 unscoped file read |
+| OWASP LLM Top 10 (2025) | LLM02 Sensitive Information Disclosure | R05 secret/credential access, R08 sensitive resource exposed |
+| OWASP LLM Top 10 (2025) | LLM03 Supply Chain | The audit itself: vetting a third-party MCP server before an agent connects to it (R06 unauthenticated remote transport, R10 missing metadata) |
+| MITRE ATLAS | AML.T0053 AI Agent Tool Invocation (formerly LLM Plugin Compromise) | R01-R05, R09: the tool surface an adversary inherits if the agent is steered |
+
+Not claimed: LLM05 Improper Output Handling. This tool never inspects
+model output, so mapping it would be decoration, not coverage. The same
+applies to LLM01 Prompt Injection: the auditor limits what a hijacked
+agent can reach, but it does not detect injection itself.
 
 ## Input format
 
