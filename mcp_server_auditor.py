@@ -64,6 +64,7 @@ and reports on it; it never connects to a server or executes a tool.
 """
 
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -346,6 +347,62 @@ def summarize(findings):
     }
 
 
+SARIF_LEVELS = {"critical": "error", "high": "error",
+                "medium": "warning", "low": "note"}
+SARIF_SECURITY_SEVERITY = {"critical": "9.0", "high": "7.0",
+                           "medium": "5.0", "low": "3.0"}
+
+
+def build_sarif(server, findings, summary, artifact_uri):
+    """SARIF 2.1.0 log for GitHub code scanning / SARIF viewers."""
+    rules = []
+    for rule_id in sorted(RULES):
+        severity, title, advice = RULES[rule_id]
+        rules.append({
+            "id": rule_id, "name": rule_id,
+            "shortDescription": {"text": title},
+            "fullDescription": {"text": advice},
+            "help": {"text": advice},
+            "defaultConfiguration": {"level": SARIF_LEVELS[severity]},
+            "properties": {
+                "security-severity": SARIF_SECURITY_SEVERITY[severity],
+                "tags": ["security"],
+            },
+        })
+    results = []
+    for f in findings:
+        message = "%s: %s" % (f["target"], f["message"])
+        fingerprint = hashlib.sha256(
+            ("%s|%s|%s" % (f["rule"], artifact_uri, message)).encode()
+        ).hexdigest()
+        results.append({
+            "ruleId": f["rule"],
+            "level": SARIF_LEVELS[f["severity"]],
+            "message": {"text": message},
+            "locations": [{"physicalLocation": {
+                "artifactLocation": {"uri": artifact_uri}}}],
+            "partialFingerprints": {"finding/v1": fingerprint},
+            "properties": {"severity": f["severity"], "target": f["target"]},
+        })
+    return {
+        "version": "2.1.0",
+        "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+        "runs": [{
+            "tool": {"driver": {
+                "name": "mcp-server-security-auditor",
+                "informationUri": "https://github.com/sajidhussainraza/"
+                                  "mcp-server-security-auditor",
+                "rules": rules,
+            }},
+            "results": results,
+            "properties": {"server": server.get("name"),
+                           "score": summary["score"],
+                           "verdict": summary["verdict"],
+                           "total_findings": summary["total_findings"]},
+        }],
+    }
+
+
 def print_report(server, findings, summary):
     name = server.get("name") or "unnamed server"
     print(f"Server: {name} "
@@ -373,6 +430,8 @@ def main(argv=None) -> int:
                         help="JSON file describing the MCP server")
     parser.add_argument("--json", metavar="FILE",
                         help="write a JSON report to FILE")
+    parser.add_argument("--sarif", metavar="FILE",
+                        help="write a SARIF 2.1.0 report to FILE")
     parser.add_argument("--fail-above", type=float, default=60,
                         help="exit 1 when the risk score is above this "
                              "(default: 60)")
@@ -423,6 +482,17 @@ def main(argv=None) -> int:
             print(f"error: cannot write {args.json}: {exc}", file=sys.stderr)
             return 2
         print(f"JSON report written to {args.json}")
+
+    if args.sarif:
+        try:
+            with open(args.sarif, "w", encoding="utf-8") as handle:
+                json.dump(build_sarif(server, findings, summary, args.file),
+                          handle, indent=2)
+                handle.write("\n")
+        except OSError as exc:
+            print(f"error: cannot write {args.sarif}: {exc}", file=sys.stderr)
+            return 2
+        print(f"SARIF report written to {args.sarif}")
 
     print_report(server, findings, summary)
     return 1 if summary["score"] > args.fail_above else 0
