@@ -103,6 +103,14 @@ python mcp_server_auditor.py --list-rules
 Exit code: `0` = risk score at or below `--fail-above`
 (default 60), `1` = score above it, `2` = usage/input error.
 
+### SARIF output
+
+```bash
+python mcp_server_auditor.py server.json --sarif results.sarif
+```
+
+Writes SARIF 2.1.0 for GitHub code scanning or any SARIF viewer (the text report still prints). Severity maps to SARIF level as critical/high to `error`, medium to `warning`, low to `note`; `--min-severity` filtering and exit codes are unchanged.
+
 ## Example
 
 ```text
@@ -132,13 +140,13 @@ not a shell.
 ## Tests
 
 ```bash
-python -m unittest discover tests -v   # 26 tests, all passing
+python -m unittest discover tests -v   # 31 tests, all passing
 ```
 
 ## Files
 
 - `mcp_server_auditor.py` — the auditor (standard library only)
-- `tests/test_mcp_server_auditor.py` — 26 unit tests
+- `tests/test_mcp_server_auditor.py` — 31 unit tests
 - `examples/safe-server.json` — read-only weather server, 15/100, OK
 - `examples/risky-server.json` — unauthenticated remote dev-ops
   server with a shell, file writes and secrets, 100/100, BLOCK
