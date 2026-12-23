@@ -234,5 +234,81 @@ class TestLoadingAndCli(unittest.TestCase):
         self.assertEqual(auditor.main(["/no/such/server.json"]), 2)
 
 
+class TestSarif(unittest.TestCase):
+    def sarif_for(self, name):
+        server = load_example(name)
+        findings = auditor.audit(server)
+        return auditor.build_sarif(server, findings,
+                                   auditor.summarize(findings), name)
+
+    def test_sarif_structure_and_rule_refs(self):
+        doc = self.sarif_for("risky-server.json")
+        self.assertEqual(doc["version"], "2.1.0")
+        self.assertIn("sarif-2.1.0", doc["$schema"])
+        run = doc["runs"][0]
+        self.assertEqual(run["tool"]["driver"]["name"],
+                         "mcp-server-security-auditor")
+        rule_ids = {r["id"] for r in run["tool"]["driver"]["rules"]}
+        self.assertEqual(rule_ids, set(auditor.RULES))
+        self.assertTrue(run["results"])
+        for result in run["results"]:
+            self.assertIn(result["ruleId"], rule_ids)
+        self.assertTrue(any(r["level"] == "error" for r in run["results"]))
+        self.assertEqual(run["properties"]["verdict"], "BLOCK")
+
+    def test_sarif_level_mapping(self):
+        run = self.sarif_for("risky-server.json")["runs"][0]
+        levels = {r["properties"]["severity"]: r["level"]
+                  for r in run["results"]}
+        self.assertEqual(levels["critical"], "error")
+        self.assertEqual(levels["high"], "error")
+        self.assertEqual(levels["medium"], "warning")
+        server = server_with(name="", version="", description="")
+        findings = auditor.audit(server)
+        low = auditor.build_sarif(server, findings,
+                                  auditor.summarize(findings), "s.json")
+        self.assertTrue(low["runs"][0]["results"])
+        self.assertTrue(all(r["level"] == "note"
+                            for r in low["runs"][0]["results"]))
+
+    def test_sarif_clean_server_has_no_results(self):
+        server = server_with(tools=[tool("read_docs", annotations=ANNOTATED_SAFE)])
+        findings = auditor.audit(server)
+        self.assertEqual(findings, [])
+        run = auditor.build_sarif(server, findings,
+                                  auditor.summarize(findings), "s.json")["runs"][0]
+        self.assertEqual(run["results"], [])
+        self.assertEqual(len(run["tool"]["driver"]["rules"]), len(auditor.RULES))
+
+    def test_sarif_fingerprints_stable(self):
+        first = self.sarif_for("risky-server.json")["runs"][0]["results"]
+        second = self.sarif_for("risky-server.json")["runs"][0]["results"]
+        self.assertEqual([r["partialFingerprints"] for r in first],
+                         [r["partialFingerprints"] for r in second])
+
+    def test_cli_sarif_writes_file_and_keeps_exit_code(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".sarif",
+                                         delete=False) as handle:
+            out_path = handle.name
+        try:
+            code = auditor.main([os.path.join(EXAMPLES, "risky-server.json"),
+                                 "--sarif", out_path])
+            self.assertEqual(code, 1)
+            with open(out_path, encoding="utf-8") as handle:
+                doc = json.load(handle)
+            self.assertEqual(doc["version"], "2.1.0")
+            self.assertTrue(doc["runs"][0]["results"])
+            code = auditor.main([os.path.join(EXAMPLES, "risky-server.json"),
+                                 "--min-severity", "critical",
+                                 "--sarif", out_path])
+            self.assertEqual(code, 0)
+            with open(out_path, encoding="utf-8") as handle:
+                doc = json.load(handle)
+            self.assertEqual(len(doc["runs"][0]["results"]), 1)
+            self.assertEqual(doc["runs"][0]["results"][0]["ruleId"], "R01")
+        finally:
+            os.unlink(out_path)
+
+
 if __name__ == "__main__":
     unittest.main()
